@@ -27,17 +27,17 @@ export function LoginForm({ onSubmit, loading }: LoginFormProps) {
   return (
     <div className="space-y-6">
       {/* Google Login Button */}
-      <GoogleLoginButton onSuccess={handleGoogleSuccess} className="w-full" />
-      
+      {/* <GoogleLoginButton onSuccess={handleGoogleSuccess} className="w-full" />
+       */}
       {/* Divider */}
-      <div className="relative">
+      {/* <div className="relative">
         <div className="absolute inset-0 flex items-center">
           <div className="w-full border-t border-gray-300" />
         </div>
         <div className="relative flex justify-center text-sm">
           <span className="px-2 bg-white text-gray-500">Or continue with email</span>
         </div>
-      </div>
+      </div> */}
 
       {/* Email/Password Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -74,6 +74,19 @@ export function LoginForm({ onSubmit, loading }: LoginFormProps) {
         <Button type="submit" disabled={loading} className="w-full">
           {loading ? 'Signing in...' : 'Sign In'}
         </Button>
+
+        {/* Divider */}
+      <div className="relative">
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t border-gray-300" />
+        </div>
+        <div className="relative flex justify-center text-sm">
+          <span className="px-2 bg-white text-gray-500">Or continue with email</span>
+        </div>
+      </div>
+
+        <GoogleLoginButton onSuccess={handleGoogleSuccess} className="w-full" />
+      
       </form>
     </div>
   )

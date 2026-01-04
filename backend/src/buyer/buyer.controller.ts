@@ -42,7 +42,15 @@ export class BuyerController {
   }
 
   // ================================
-  // 4. PUT /buyer/orders/:id/cancel
+  // 4. GET /buyer/orders/:id
+  // ================================
+  @Get('orders/:id')
+  getMyOrder(@Req() req: any, @Param('id') orderId: number) {
+    return this.buyerService.getMyOrder(Number(orderId), req.user.id);
+  }
+
+  // ================================
+  // 5. PUT /buyer/orders/:id/cancel
   // ================================
   @Put('orders/:id/cancel')
   cancelOrder(@Req() req: any, @Param('id') orderId: number) {
@@ -50,7 +58,16 @@ export class BuyerController {
   }
 
   // ================================
-  // 5. POST /buyer/orders  (Create order)
+  // 6. POST /buyer/orders/:id/confirm-received (NEW FEATURE)
+  // Body: {} - Buyer confirms they received the order
+  // ================================
+  @Post('orders/:id/confirm-received')
+  confirmOrderReceived(@Req() req: any, @Param('id') orderId: number) {
+    return this.buyerService.confirmOrderReceived(Number(orderId), req.user.id);
+  }
+
+  // ================================
+  // 7. POST /buyer/orders  (Create order)
   // Body: { productId, quantity, shippingAddress? }
   // ================================
   @Post('orders')
@@ -64,15 +81,15 @@ export class BuyerController {
   }
 
   // ================================
-  // 6. POST /buyer/orders/from-cart (Create order from cart)
-  // Body: { cartId, shippingAddress? }
+  // 8. POST /buyer/orders/from-cart (Create order from cart)
+  // Body: { cartId, shippingData }
   // ================================
   @Post('orders/from-cart')
   createOrderFromCart(@Req() req: any, @Body() body: any) {
     return this.buyerService.createOrderFromCart(
       req.user.id,
       body.cartId,
-      body.shippingAddress,
+      body.shippingData,
     );
   }
 }

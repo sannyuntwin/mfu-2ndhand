@@ -140,7 +140,7 @@ export default function Header() {
             >
               <ShoppingCart className="w-5 h-5 group-hover:scale-110 transition-transform duration-200" />
               {cartItemCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary-500 text-white text-xs font-bold rounded-full flex items-center justify-center animate-bounce-gentle">
+                <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary-500 text-orange-600 text-xs font-bold rounded-full flex items-center justify-center animate-bounce-gentle">
                   {cartItemCount > 99 ? '99+' : cartItemCount}
                 </span>
               )}
@@ -155,7 +155,7 @@ export default function Header() {
                   onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
                   className="flex items-center space-x-2 p-2 rounded-xl hover:bg-gray-50 transition-colors"
                 >
-                  <div className="w-8 h-8 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
+                  <div className="w-8 h-8 bg-gradient-to-br from-orange-500 to-orange-600 rounded-full flex items-center justify-center text-white font-semibold text-sm">
                     {user.name?.charAt(0)?.toUpperCase() || 'U'}
                   </div>
                   <span className="hidden sm:block text-sm font-medium text-gray-700 max-w-24 truncate">

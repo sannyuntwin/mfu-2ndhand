@@ -19,7 +19,19 @@ export const adminService = {
   deleteProduct: (productId: number) => api.delete(`/admin/products/${productId}`),
 
   // Orders
-  getOrders: () => api.get("/admin/orders"),
+  getOrders: (filters?: {
+    status?: string;
+    paymentStatus?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const params = new URLSearchParams();
+    if (filters?.status) params.append('status', filters.status);
+    if (filters?.paymentStatus) params.append('paymentStatus', filters.paymentStatus);
+    if (filters?.page) params.append('page', filters.page.toString());
+    if (filters?.limit) params.append('limit', filters.limit.toString());
+    return api.get(`/admin/orders?${params.toString()}`);
+  },
   createOrder: (data: { buyerId: number; totalAmount: number; items: { productId: number; quantity: number; price: number }[] }) =>
     api.post("/admin/orders", data),
   updateOrderStatus: (orderId: number, status: string) =>

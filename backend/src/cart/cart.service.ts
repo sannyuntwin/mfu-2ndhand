@@ -25,8 +25,11 @@ export class CartService {
     // Use upsert to safely create or get cart
     return this.prisma.cart.upsert({
       where: { userId },
-      update: {},
-      create: { userId },
+      update: { updatedAt: new Date() }, // Update timestamp on existing cart
+      create: { 
+        userId,
+        updatedAt: new Date() // Required field for new cart
+      },
     });
   }
 
@@ -36,26 +39,41 @@ export class CartService {
       // Verify user and get/create cart
       const cart = await this.getOrCreateCart(userId);
 
-      // Get cart items with product details
+      // Get cart items first
       const items = await this.prisma.cartItem.findMany({
         where: { cartId: cart.id },
-        include: {
-          product: {
-            select: {
-              id: true,
-              title: true,
-              price: true,
-              imageUrl: true,
-              stock: true,
-              isActive: true,
-            },
-          },
-        },
       });
+
+      // Get product details for each item
+      const enrichedItems = await Promise.all(
+        items.map(async (item) => {
+          const product = await this.prisma.product.findUnique({
+            where: { id: item.productId },
+            include: {
+              ProductImage: {
+                take: 1,
+                orderBy: { createdAt: 'asc' },
+              },
+            },
+          });
+
+          return {
+            ...item,
+            product: {
+              id: product?.id || 0,
+              title: product?.title || 'Unknown Product',
+              price: product?.price || 0,
+              stock: product?.stock || 0,
+              isActive: product?.isActive || false,
+              imageUrl: product?.ProductImage[0]?.url || product?.imageUrl || '/placeholder.jpg'
+            }
+          };
+        })
+      );
 
       return {
         ...cart,
-        items,
+        items: enrichedItems,
       };
     } catch (error) {
       console.error('Error in getUserCart:', error);
@@ -76,6 +94,12 @@ export class CartService {
       // Validate product
       const product = await this.prisma.product.findUnique({
         where: { id: productId },
+        include: {
+          ProductImage: {
+            take: 1,
+            orderBy: { createdAt: 'asc' },
+          },
+        },
       });
 
       if (!product) throw new NotFoundException('Product not found');
@@ -104,44 +128,44 @@ export class CartService {
           throw new BadRequestException('Insufficient stock');
         }
 
-        return this.prisma.cartItem.update({
+        const updatedItem = await this.prisma.cartItem.update({
           where: { id: existingItem.id },
           data: { quantity: newQuantity },
-          include: {
-            product: {
-              select: {
-                id: true,
-                title: true,
-                price: true,
-                imageUrl: true,
-                stock: true,
-                isActive: true,
-              },
-            },
-          },
         });
+
+        return {
+          ...updatedItem,
+          product: {
+            id: product.id,
+            title: product.title,
+            price: product.price,
+            stock: product.stock,
+            isActive: product.isActive,
+            imageUrl: product.ProductImage[0]?.url || product.imageUrl || '/placeholder.jpg'
+          }
+        };
       } else {
         // Add new item
-        return this.prisma.cartItem.create({
+        const createdItem = await this.prisma.cartItem.create({
           data: {
             cartId: cart.id,
             productId,
             quantity,
             price: product.price,
           },
-          include: {
-            product: {
-              select: {
-                id: true,
-                title: true,
-                price: true,
-                imageUrl: true,
-                stock: true,
-                isActive: true,
-              },
-            },
-          },
         });
+
+        return {
+          ...createdItem,
+          product: {
+            id: product.id,
+            title: product.title,
+            price: product.price,
+            stock: product.stock,
+            isActive: product.isActive,
+            imageUrl: product.ProductImage[0]?.url || product.imageUrl || '/placeholder.jpg'
+          }
+        };
       }
     } catch (error) {
       console.error('Error in addItemToCart:', error);
@@ -178,6 +202,12 @@ export class CartService {
       // Check stock
       const product = await this.prisma.product.findUnique({
         where: { id: productId },
+        include: {
+          ProductImage: {
+            take: 1,
+            orderBy: { createdAt: 'asc' },
+          },
+        },
       });
 
       if (!product) throw new NotFoundException('Product not found');
@@ -185,22 +215,22 @@ export class CartService {
         throw new BadRequestException('Insufficient stock');
       }
 
-      return this.prisma.cartItem.update({
+      const updatedItem = await this.prisma.cartItem.update({
         where: { id: cartItem.id },
         data: { quantity },
-        include: {
-          product: {
-            select: {
-              id: true,
-              title: true,
-              price: true,
-              imageUrl: true,
-              stock: true,
-              isActive: true,
-            },
-          },
-        },
       });
+
+      return {
+        ...updatedItem,
+        product: {
+          id: product.id,
+          title: product.title,
+          price: product.price,
+          stock: product.stock,
+          isActive: product.isActive,
+          imageUrl: product.ProductImage[0]?.url || product.imageUrl || '/placeholder.jpg'
+        }
+      };
     } catch (error) {
       console.error('Error in updateCartItem:', error);
       throw error;

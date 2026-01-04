@@ -40,14 +40,22 @@ export class ProductsService {
     try {
       const product = await this.prisma.product.findUnique({
         where: { id: id },
-        include: {
-          seller: { select: { id: true, name: true } },
-        },
       });
 
       if (!product) throw new NotFoundException('Product not found');
-      return product;
+      
+      // Get seller info separately to avoid relationship issues
+      const seller = await this.prisma.user.findUnique({
+        where: { id: product.sellerId },
+        select: { id: true, name: true, role: true },
+      });
+
+      return {
+        ...product,
+        seller: seller || { id: 0, name: 'Unknown Seller', role: 'BUYER' },
+      };
     } catch (error) {
+      console.error('Error in getProductById:', error);
       throw new NotFoundException('Product not found');
     }
   }

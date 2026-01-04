@@ -24,7 +24,7 @@ export function ProductCard({ product, showSeller = true, className = "" }: Prod
   const reviewCount = Math.floor(Math.random() * 50) + 5;
   const isOnSale = Math.random() > 0.7; // 30% chance of being on sale
   const originalPrice = isOnSale ? product.price * 1.2 : null;
-  const stock = Math.floor(Math.random() * 10) + 1; // Mock stock for demo
+  const stock = product.stock || 0; // Real stock from database
 
   const handleLike = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -66,7 +66,7 @@ export function ProductCard({ product, showSeller = true, className = "" }: Prod
             <div className="absolute inset-0 bg-gray-200 animate-pulse"></div>
           )}
 
-          {/* Badges */}
+          {/* Badges
           <div className="absolute top-3 left-3 flex flex-col gap-2">
             {isOnSale && (
               <span className="px-2 py-1 bg-red-500 text-white text-xs font-bold rounded-full shadow-lg">
@@ -78,7 +78,7 @@ export function ProductCard({ product, showSeller = true, className = "" }: Prod
                 OUT OF STOCK
               </span>
             )}
-          </div>
+          </div> */}
 
           {/* Action Buttons */}
           <div className="absolute top-3 right-3 flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-x-2 group-hover:translate-x-0">

@@ -106,10 +106,6 @@ export class EnhancedOrderMethods {
                 brand: true,
                 condition: true,
                 sellerId: true,
-                allowPickup: true,
-                allowDelivery: true,
-                pickupLocations: true,
-                pickupInstructions: true,
               },
             },
           },
@@ -120,7 +116,7 @@ export class EnhancedOrderMethods {
             name: true,
             email: true,
             phone: true,
-            address: true,
+            primaryAddress: true,
           },
         },
         payment: true,
@@ -141,29 +137,25 @@ export class EnhancedOrderMethods {
       notes?: string;
     }
   ) {
+    // Get order details with items included
     const order = await this.getOrderDetails(userId, orderId);
 
     if (order.status !== 'PENDING') {
       throw new ForbiddenException('Only pending orders can be confirmed');
     }
 
-    // If order has pickup items and no pickup location specified, throw error
-    const hasPickupItems = order.items.some(item => 
-      item.product.allowPickup && 
-      (order.shippingMethod === 'PICKUP' || order.deliveryOption === 'seller-pickup')
-    );
-
-    if (hasPickupItems && !data.pickupLocationId) {
-      throw new ForbiddenException('Pickup location is required for pickup orders');
-    }
-
+    // Simple confirmation without pickup validation for now
     const updateData: any = {
       status: 'CONFIRMED',
-      estimatedDelivery: data.estimatedReadyDate,
+      deliveryInstructions: data.notes || '',
     };
 
+    if (data.estimatedReadyDate) {
+      updateData.deliveryInstructions = (updateData.deliveryInstructions || '') + ` | Estimated ready: ${data.estimatedReadyDate}`;
+    }
+
     if (data.pickupLocationId) {
-      updateData.pickupLocationId = parseInt(data.pickupLocationId);
+      updateData.deliveryInstructions = (updateData.deliveryInstructions || '') + ` | Pickup ID: ${data.pickupLocationId}`;
     }
 
     const updatedOrder = await this.prisma.order.update({

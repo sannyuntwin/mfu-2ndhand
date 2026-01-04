@@ -66,6 +66,16 @@ export class SellerController {
     return this.sellerService.getSellerOrders(req.user.id);
   }
 
+  @Get('orders/:id')
+  getOrderDetails(@Req() req, @Param('id') id: string) {
+    return this.sellerService.getOrderDetails(+id, req.user.id);
+  }
+
+  @Put('orders/:id/reject')
+  rejectOrder(@Req() req, @Param('id') id: string, @Body() body) {
+    return this.sellerService.rejectOrder(+id, req.user.id, body);
+  }
+
   @Put('orders/:id/status')
   updateOrder(@Req() req, @Param('id') id, @Body() body) {
     return this.sellerService.updateOrderStatus(+id, req.user.id, body.status);

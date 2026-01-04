@@ -23,11 +23,11 @@ async function bootstrap() {
   // Compression
   app.use(compression());
 
-  // Rate limiting
+  // Rate limiting - Increased for development to fix "429 Too Many Requests" error
   app.use(
     rateLimit({
       windowMs: 15 * 60 * 1000,
-      limit: 100,
+      limit: 1000, // Increased from 100 to 1000 for development
       message: 'Too many requests, try again later.',
     }),
   );

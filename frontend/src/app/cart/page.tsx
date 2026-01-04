@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { useCart } from '@/context/cart.context';
+import { shippingService } from '@/services/shipping.service';
 import { 
   ShoppingCart, 
   Plus, 
@@ -18,19 +20,153 @@ import {
   Truck, 
   Clock,
   Gift,
-  Star
+  Star,
+  MapPin,
+  Building2,
+  Check,
+  Loader2
 } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
+
+// Types for shipping options
+interface ShippingOption {
+  method: 'PICKUP' | 'DELIVERY';
+  cost: number;
+  estimatedDays: number;
+  instructions?: string;
+  available: boolean;
+  locations?: ShippingLocation[];
+}
+
+interface ShippingLocation {
+  id: string;
+  name: string;
+  address: string;
+  instructions?: string;
+  operatingHours?: string;
+  contactPhone?: string;
+}
+
+interface ShippingCalculation {
+  totalCost: number;
+  options: ShippingOption[];
+  freeShippingEligible: boolean;
+  discountApplied: number;
+}
 
 export default function CartPage() {
   const router = useRouter();
   const { cart, updateQuantity, removeFromCart, clearCart, getTotal, loading, error } = useCart();
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [selectedShippingMethod, setSelectedShippingMethod] = useState<'MFU' | 'PICKUP' | 'HOME'>('HOME');
+  const [buyerAddress, setBuyerAddress] = useState('');
+  const [buyerProvince, setBuyerProvince] = useState('');
+  const [shippingCalculation, setShippingCalculation] = useState<ShippingCalculation | null>(null);
+  const [isCalculatingShipping, setIsCalculatingShipping] = useState(false);
+  const [pickupLocations, setPickupLocations] = useState<{[key: number]: ShippingLocation[]}>({});
+  const [showAddressForm, setShowAddressForm] = useState(false);
+
+  // Calculate shipping when cart changes or address changes
+  useEffect(() => {
+    if (cart && cart.items.length > 0) {
+      calculateShippingOptions();
+    }
+  }, [cart, buyerAddress, buyerProvince]);
+
+  const calculateShippingOptions = async () => {
+    if (!cart || cart.items.length === 0) return;
+    
+    setIsCalculatingShipping(true);
+    try {
+      // Prepare request data
+      const requestData = {
+        buyerAddress: buyerAddress || 'Default Address',
+        buyerProvince: buyerProvince || 'Bangkok',
+        items: cart.items.map(item => ({
+          productId: item.product.id,
+          quantity: item.quantity,
+          sellerId: item.product.sellerId
+        }))
+      };
+
+      // Call shipping calculation using service
+      const calculation = await shippingService.calculateShipping(requestData);
+      setShippingCalculation(calculation);
+      
+      // Load pickup locations for each seller (kept for potential future use)
+      const uniqueSellerIds = [...new Set(cart.items.map(item => item.product.sellerId))];
+      await loadPickupLocations(uniqueSellerIds);
+    } catch (error) {
+      console.error('Error calculating shipping:', error);
+    } finally {
+      setIsCalculatingShipping(false);
+    }
+  };
+
+  const loadPickupLocations = async (sellerIds: number[]) => {
+    const locations: {[key: number]: ShippingLocation[]} = {};
+    
+    for (const sellerId of sellerIds) {
+      try {
+        const sellerLocations = await shippingService.getPickupLocations(sellerId);
+        locations[sellerId] = sellerLocations;
+      } catch (error) {
+        console.error(`Error loading pickup locations for seller ${sellerId}:`, error);
+      }
+    }
+    
+    setPickupLocations(locations);
+  };
 
   const handleCheckout = () => {
     setIsCheckingOut(true);
+    
+    // Map shipping method to delivery option for checkout form
+    const deliveryOptionMap = {
+      'MFU': 'university',
+      'PICKUP': 'seller-pickup',
+      'HOME': 'buyer-address'
+    };
+    
+    const deliveryOption = deliveryOptionMap[selectedShippingMethod];
+    
+    // Store both the shipping method and delivery option
+    localStorage.setItem('selectedShippingMethod', selectedShippingMethod);
+    sessionStorage.setItem('selectedDeliveryOption', deliveryOption);
+    
     router.push('/checkout');
+  };
+
+  const isMaeFahLuangUniversity = () => {
+    const universityProvinces = ['เชียงราย', 'Chiang Rai', 'จังหวัดเชียงราย', 'Chiang Rai Province'];
+    return universityProvinces.some(province => 
+      buyerProvince.toLowerCase().includes(province.toLowerCase())
+    );
+  };
+
+  const shouldShowMFUOption = () => {
+    return isMaeFahLuangUniversity() || selectedShippingMethod === 'MFU';
+  };
+
+  const getCurrentShippingCost = () => {
+    switch (selectedShippingMethod) {
+      case 'MFU':
+        return 0; // Free for Mae Fah Luang University
+      case 'PICKUP':
+        return 0; // Free pickup
+      case 'HOME':
+        return 50; // ฿50 delivery fee
+      default:
+        return 50;
+    }
+  };
+
+  const getCurrentTotal = () => {
+    const subtotal = getTotal();
+    // const tax = subtotal * 0.08;
+    const shipping = getCurrentShippingCost();
+    return subtotal + shipping;
   };
 
   if (loading) {
@@ -99,9 +235,12 @@ export default function CartPage() {
   }
 
   const subtotal = getTotal();
-  const tax = subtotal * 0.08;
-  const shipping = subtotal > 50 ? 0 : 5.99;
-  const total = subtotal + tax + shipping;
+  // const tax = subtotal * 0.08;
+  const shipping = getCurrentShippingCost();
+  const total = getCurrentTotal();
+
+  // Get all pickup locations from all sellers (kept for potential future use)
+  const allPickupLocations = Object.values(pickupLocations).flat();
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
@@ -123,14 +262,14 @@ export default function CartPage() {
           {/* Cart Items */}
           <div className="lg:col-span-2 space-y-6">
             
-            {/* Free Shipping Banner */}
-            {shipping > 0 && (
-              <div className="bg-gradient-to-r from-green-500 to-green-600 text-white p-4 rounded-2xl">
+            {/* Mae Fah Luang University Special Banner */}
+            {shouldShowMFUOption() && (
+              <div className="bg-gradient-to-r from-blue-500 to-blue-600 text-white p-4 rounded-2xl">
                 <div className="flex items-center gap-3">
-                  <Truck className="w-6 h-6" />
+                  <Building2 className="w-6 h-6" />
                   <div>
-                    <p className="font-semibold">Add ฿{(50 - subtotal).toFixed(2)} more for free shipping!</p>
-                    <p className="text-sm opacity-90">Free shipping on orders over ฿50</p>
+                    <p className="font-semibold">🎓 Free Delivery for Mae Fah Luang University!</p>
+                    <p className="text-sm opacity-90">Special free delivery for university students and staff</p>
                   </div>
                 </div>
               </div>
@@ -191,23 +330,6 @@ export default function CartPage() {
                       </div>
                     </div>
 
-                    {/* Quantity Controls */}
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => updateQuantity(item.product.id, item.quantity - 1)}
-                        className="w-10 h-10 flex items-center justify-center border border-gray-300 rounded-xl hover:bg-white hover:border-primary-300 hover:text-primary-600 transition-all duration-200"
-                      >
-                        <Minus className="w-4 h-4" />
-                      </button>
-                      <span className="w-8 text-center font-semibold text-lg">{item.quantity}</span>
-                      <button
-                        onClick={() => updateQuantity(item.product.id, item.quantity + 1)}
-                        className="w-10 h-10 flex items-center justify-center border border-gray-300 rounded-xl hover:bg-white hover:border-primary-300 hover:text-primary-600 transition-all duration-200"
-                      >
-                        <Plus className="w-4 h-4" />
-                      </button>
-                    </div>
-
                     {/* Item Total */}
                     <div className="text-right min-w-0">
                       <p className="font-bold text-lg text-gray-900">
@@ -265,6 +387,139 @@ export default function CartPage() {
           <div className="lg:col-span-1">
             <div className="sticky top-8 space-y-6">
               
+              {/* Delivery Options */}
+              <Card className="border-0 shadow-lg">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Truck className="w-5 h-5 text-primary-600" />
+                    Delivery Options
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  
+                  {/* Address Form Toggle */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-gray-700">Delivery Address</span>
+                    <Button 
+                      variant="ghost" 
+                      size="sm"
+                      onClick={() => setShowAddressForm(!showAddressForm)}
+                      className="text-primary-600"
+                    >
+                      {showAddressForm ? 'Hide' : 'Edit'}
+                    </Button>
+                  </div>
+
+                  {/* Address Form */}
+                  {showAddressForm && (
+                    <div className="space-y-3 p-3 bg-gray-50 rounded-lg">
+                      <Input
+                        placeholder="Province (e.g., Chiang Rai, Bangkok)"
+                        value={buyerProvince}
+                        onChange={(e) => setBuyerProvince(e.target.value)}
+                        className="text-sm"
+                      />
+                      <Input
+                        placeholder="Address details"
+                        value={buyerAddress}
+                        onChange={(e) => setBuyerAddress(e.target.value)}
+                        className="text-sm"
+                      />
+                    </div>
+                  )}
+
+                  {/* Delivery Method Selection */}
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        id="mfu"
+                        name="shippingMethod"
+                        value="MFU"
+                        checked={selectedShippingMethod === 'MFU'}
+                        onChange={(e) => setSelectedShippingMethod(e.target.value as 'MFU')}
+                        className="text-primary-600"
+                      />
+                      <label htmlFor="mfu" className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                        <Building2 className="w-4 h-4" />
+                        Mae Fah Luang University (FREE)
+                      </label>
+                    </div>
+                    
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        id="pickup"
+                        name="shippingMethod"
+                        value="PICKUP"
+                        checked={selectedShippingMethod === 'PICKUP'}
+                        onChange={(e) => setSelectedShippingMethod(e.target.value as 'PICKUP')}
+                        className="text-primary-600"
+                      />
+                      <label htmlFor="pickup" className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                        <MapPin className="w-4 h-4" />
+                        Pick Up from Seller (FREE)
+                      </label>
+                    </div>
+                    
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        id="home"
+                        name="shippingMethod"
+                        value="HOME"
+                        checked={selectedShippingMethod === 'HOME'}
+                        onChange={(e) => setSelectedShippingMethod(e.target.value as 'HOME')}
+                        className="text-primary-600"
+                      />
+                      <label htmlFor="home" className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                        <Truck className="w-4 h-4" />
+                        Home Delivery (฿50)
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Pickup Information */}
+                  {selectedShippingMethod === 'PICKUP' && (
+                    <div className="p-3 bg-blue-50 rounded-lg">
+                      <div className="text-sm">
+                        <p className="font-medium text-blue-900">Pickup from Seller</p>
+                        <p className="text-blue-700 mt-1">The seller will contact you to arrange pickup location and time.</p>
+                        <p className="text-blue-600 mt-2 text-xs">Please ensure your contact information is up to date.</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* University Information */}
+                  {selectedShippingMethod === 'MFU' && (
+                    <div className="p-3 bg-purple-50 rounded-lg">
+                      <div className="text-sm">
+                        <p className="font-medium text-purple-900">Mae Fah Luang University Delivery</p>
+                        <p className="text-purple-700 mt-1">Free delivery to university campus. Only contact information required at checkout.</p>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Shipping Cost Display */}
+                  {isCalculatingShipping ? (
+                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Calculating shipping...
+                    </div>
+                  ) : (
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm font-medium">
+                        {selectedShippingMethod === 'MFU' ? 'University Delivery' : 
+                         selectedShippingMethod === 'PICKUP' ? 'Pickup Fee' : 'Home Delivery Fee'}
+                      </span>
+                      <span className={`font-bold ${shipping === 0 ? 'text-green-600' : 'text-gray-900'}`}>
+                        {shipping === 0 ? 'FREE' : `฿${shipping.toFixed(2)}`}
+                      </span>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
               {/* Summary Card */}
               <Card className="border-0 shadow-lg">
                 <CardHeader>
@@ -280,12 +535,15 @@ export default function CartPage() {
                       <span>Subtotal ({cart.items.length} items)</span>
                       <span>฿{subtotal.toFixed(2)}</span>
                     </div>
-                    <div className="flex justify-between text-gray-600">
+                    {/* <div className="flex justify-between text-gray-600">
                       <span>Tax</span>
                       <span>฿{tax.toFixed(2)}</span>
-                    </div>
+                    </div> */}
                     <div className="flex justify-between text-gray-600">
-                      <span>Shipping</span>
+                      <span>
+                        {selectedShippingMethod === 'MFU' ? 'University Delivery' : 
+                         selectedShippingMethod === 'PICKUP' ? 'Pickup from Seller' : 'Home Delivery'}
+                      </span>
                       <span className={shipping === 0 ? 'text-green-600 font-medium' : ''}>
                         {shipping === 0 ? 'FREE' : `฿${shipping.toFixed(2)}`}
                       </span>

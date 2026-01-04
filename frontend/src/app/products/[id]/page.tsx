@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useCart } from "@/context/cart.context";
+import { productService } from "@/services/product.service";
 
 interface Product {
   id: number;
@@ -50,22 +51,16 @@ export default function ProductPage({ params }: ProductPageProps) {
       try {
         setIsLoading(true);
         
-        // Fetch main product
-        const productResponse = await fetch(`http://localhost:5000/api/v1/products/${resolvedParams.id}`);
-        if (!productResponse.ok) {
-          throw new Error('Product not found');
-        }
-        const productData = await productResponse.json();
+        // Fetch main product using the API service
+        const productData = await productService.getById(Number(resolvedParams.id));
         setProduct(productData);
 
         // Fetch related products
-        const relatedResponse = await fetch('http://localhost:5000/api/v1/products');
-        if (relatedResponse.ok) {
-          const relatedData = await relatedResponse.json();
-          setRelatedProducts(relatedData.slice(0, 4));
-        }
+        const relatedData = await productService.getAll();
+        setRelatedProducts(relatedData.slice(0, 4));
       } catch (error) {
         console.error('Error fetching product:', error);
+        setProduct(null);
       } finally {
         setIsLoading(false);
       }

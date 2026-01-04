@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, Query } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -34,7 +34,17 @@ export class AdminController {
   }
 
   @Get('products')
-  getAllProducts() {
+  getAllProducts(
+    @Query('search') search?: string,
+    @Query('isActive') isActive?: boolean,
+    @Query('isApproved') isApproved?: boolean,
+    @Query('categoryId') categoryId?: number,
+    @Query('sellerId') sellerId?: number,
+    @Query('minPrice') minPrice?: number,
+    @Query('maxPrice') maxPrice?: number,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number
+  ) {
     return this.adminService.getAllProducts();
   }
 
@@ -49,8 +59,19 @@ export class AdminController {
   }
 
   @Get('orders')
-  getAllOrders() {
-    return this.adminService.getAllOrders();
+  getAllOrders(
+    @Query('status') status?: string,
+    @Query('paymentStatus') paymentStatus?: string,
+    @Query('page') page?: number,
+    @Query('limit') limit?: number
+  ) {
+    const filters = {
+      status,
+      paymentStatus,
+      page: page ? parseInt(page.toString()) : 1,
+      limit: limit ? parseInt(limit.toString()) : 10,
+    };
+    return this.adminService.getAllOrders(filters);
   }
 
   @Post('orders')

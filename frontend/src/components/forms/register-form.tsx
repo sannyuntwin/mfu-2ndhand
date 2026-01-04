@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { GoogleLoginButton } from '@/components/auth/GoogleLoginButton'
 
 interface RegisterFormProps {
   onSubmit: (data: { name: string; email: string; password: string; role: string }) => void
@@ -16,6 +17,11 @@ export function RegisterForm({ onSubmit, loading }: RegisterFormProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     onSubmit({ name, email, password, role })
+  }
+
+  const handleGoogleSuccess = () => {
+    // Google login handled by auth context
+    console.log('Google login successful')
   }
 
   return (
@@ -50,7 +56,7 @@ export function RegisterForm({ onSubmit, loading }: RegisterFormProps) {
         />
       </div>
 
-      <div>
+      {/* <div>
         <label>Role</label>
         <select
           value={role}
@@ -61,11 +67,24 @@ export function RegisterForm({ onSubmit, loading }: RegisterFormProps) {
           <option value="SELLER">Seller</option>
           <option value="ADMIN">Admin</option>
         </select>
-      </div>
+      </div> */}
 
       <button type="submit" disabled={loading}>
         {loading ? 'Registering...' : 'Register'}
       </button>
+
+        {/* Divider */}
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-gray-300" />
+              </div>
+              <div className="relative flex justify-center text-sm">
+                <span className="px-2 bg-white text-gray-500">Or continue with email</span>
+              </div>
+            </div>
+      
+        <GoogleLoginButton onSuccess={handleGoogleSuccess} className="w-full" />
+            
     </form>
   )
 }

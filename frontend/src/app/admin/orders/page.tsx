@@ -60,11 +60,33 @@ export default function AdminOrdersPage() {
 
   const loadOrders = async () => {
     try {
-      const data = await adminService.getOrders();
-      setOrders(data);
+      setLoading(true);
+      setError('');
+      const data = await adminService.getOrders({
+        status: statusFilter,
+        paymentStatus: paymentFilter,
+        page: currentPage,
+        limit: 10
+      });
+      
+      // Handle different API response formats
+      if (Array.isArray(data)) {
+        setOrders(data);
+        setTotalPages(1);
+      } else if (data && typeof data === 'object' && Array.isArray(data.orders)) {
+        setOrders(data.orders);
+        const total = data.total || 0;
+        const limit = data.limit || 10;
+        setTotalPages(Math.max(1, Math.ceil(total / limit)));
+      } else {
+        console.warn('Unexpected API response format:', data);
+        setOrders([]);
+        setTotalPages(1);
+      }
     } catch (error) {
       console.error('Error loading orders:', error);
-      setError('Failed to load orders');
+      setError('Failed to load orders. Please try again.');
+      setOrders([]);
     } finally {
       setLoading(false);
     }
@@ -242,15 +264,15 @@ export default function AdminOrdersPage() {
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h3 className="text-lg font-semibold text-gray-900">Order #{order.id}</h3>
-                  <p className="text-gray-600">Buyer: {order.buyer.name} ({order.buyer.email})</p>
+                  <p className="text-gray-600">Buyer: {order.buyer?.name || 'Unknown'} ({order.buyer?.email || 'Unknown'})</p>
                   <p className="text-sm text-gray-500">
-                    {new Date(order.createdAt).toLocaleDateString()} at{' '}
-                    {new Date(order.createdAt).toLocaleTimeString()}
+                    {order.createdAt ? new Date(order.createdAt).toLocaleDateString() : 'Unknown'} at{' '}
+                    {order.createdAt ? new Date(order.createdAt).toLocaleTimeString() : 'Unknown'}
                   </p>
                 </div>
                 <div className="text-right">
                   <div className="text-2xl font-bold text-gray-900 mb-2">
-                    ฿{order.total.toFixed(2)}
+                    ฿{(order.total || 0).toFixed(2)}
                   </div>
                   <div className="flex gap-2">
                     <span className={`inline-block px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(order.status)}`}>
@@ -268,22 +290,25 @@ export default function AdminOrdersPage() {
                 {order.items.map((item) => (
                   <div key={item.id} className="flex items-center space-x-4 p-3 bg-gray-50 rounded">
                     <img
-                      src={item.product.images?.[0]?.url || "https://via.placeholder.com/60x60?text=No+Image"}
-                      alt={item.product.title}
+                      src={item.product?.images?.[0]?.url || '/placeholder.jpg'}
+                      alt={item.product?.title || 'Product'}
                       className="w-12 h-12 object-cover rounded"
+                      onError={(e) => {
+                        e.currentTarget.src = '/placeholder.jpg';
+                      }}
                     />
                     <div className="flex-1">
                       <Link
-                        href={`/products/${item.product.id}`}
+                        href={`/products/${item.product?.id || '#'}`}
                         className="font-medium text-gray-900 hover:text-blue-600"
                       >
-                        {item.product.title}
+                        {item.product?.title || 'Unknown Product'}
                       </Link>
-                      <p className="text-sm text-gray-600">Seller: {item.product.seller.name}</p>
-                      <p className="text-sm text-gray-600">Quantity: {item.quantity}</p>
+                      <p className="text-sm text-gray-600">Seller: {item.product?.seller?.name || 'Unknown Seller'}</p>
+                      <p className="text-sm text-gray-600">Quantity: {item.quantity || 0}</p>
                     </div>
                     <div className="font-semibold">
-                      ฿{(item.price * item.quantity).toFixed(2)}
+                      ฿{((item.price || 0) * (item.quantity || 0)).toFixed(2)}
                     </div>
                   </div>
                 ))}

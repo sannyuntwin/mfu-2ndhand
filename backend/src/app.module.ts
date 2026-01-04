@@ -7,6 +7,8 @@ import { ProductsModule } from './products/products.module';
 import { SellerModule } from './seller/seller.module';
 import { PaymentsModule } from './payments/payments.module';
 import { CartModule } from './cart/cart.module';
+import { CategoriesModule } from './categories/categories.module';
+import { ShippingModule } from './shipping/shipping.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -22,6 +24,8 @@ import { PrismaModule } from './prisma/prisma.module';
     SellerModule,
     PaymentsModule,
     CartModule,
+    CategoriesModule,
+    ShippingModule,
   ],
 })
 export class AppModule {}

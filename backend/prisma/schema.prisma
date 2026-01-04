@@ -19,6 +19,10 @@ model User {
   address                                  String?
   phone                                    String?
   updatedAt                                DateTime       @updatedAt
+  isEmailVerified                          Boolean        @default(false)
+  otpCode                                  String?
+  otpExpires                               DateTime?
+  primaryAddress                           String?
   cart                                     Cart?
   Conversation_Conversation_buyerIdToUser  Conversation[] @relation("Conversation_buyerIdToUser")
   Conversation_Conversation_sellerIdToUser Conversation[] @relation("Conversation_sellerIdToUser")
@@ -70,6 +74,7 @@ model Order {
   stripePaymentIntentId String?
   shippingAddress       String?
   totalAmount           Float
+  deliveryInstructions  String?
   buyer                 User          @relation("OrderBuyer", fields: [buyerId], references: [id])
   items                 OrderItem[]
   payment               Payment?
@@ -115,7 +120,7 @@ model CartItem {
   productId Int
   quantity  Int
   price     Float
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt DateTime @updatedAt
   cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
   product   Product  @relation(fields: [productId], references: [id])
 
@@ -233,7 +238,9 @@ enum Role {
 enum OrderStatus {
   PENDING
   CONFIRMED
+  PROCESSING
   SHIPPED
+  RECEIVED
   DELIVERED
   CANCELLED
 }
@@ -242,6 +249,7 @@ enum PaymentStatus {
   PENDING
   PAID
   FAILED
+  REFUNDED
 }
 
 enum NotificationType {

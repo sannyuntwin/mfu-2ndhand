@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Product } from '../../types';
 import { ProductGrid } from '../../components/common/product-card';
 import { productService } from "@/services/products.service";
+import { categoryService } from "@/services/category.service";
 import { 
   Search, 
   Filter, 
@@ -15,12 +16,20 @@ import {
   X,
   ChevronDown,
   Star,
-  TrendingUp
+  TrendingUp,
+  Sliders
 } from 'lucide-react';
+
+interface Category {
+  id: number;
+  name: string;
+  description?: string;
+}
 
 function ProductsContent() {
   const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -31,18 +40,34 @@ function ProductsContent() {
     category: searchParams.get('category') || '',
     minPrice: searchParams.get('minPrice') || '',
     maxPrice: searchParams.get('maxPrice') || '',
+    condition: searchParams.get('condition') || '',
+    brand: searchParams.get('brand') || '',
     sortBy: 'createdAt',
     sortOrder: 'desc' as 'asc' | 'desc'
   });
 
   useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  useEffect(() => {
     fetchProducts();
   }, [filters, page]);
+
+  const fetchCategories = async () => {
+    try {
+      const data = await categoryService.getAll();
+      setCategories(data || []);
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+      setCategories([]);
+    }
+  };
 
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      // For MVP, use simple getAll without complex filtering
+      // Get all products and filter client-side for now
       const data = await productService.getAll();
       setProducts(data || []);
       setTotal(data?.length || 0);
@@ -65,28 +90,46 @@ function ProductsContent() {
       category: '',
       minPrice: '',
       maxPrice: '',
+      condition: '',
+      brand: '',
       sortBy: 'createdAt',
       sortOrder: 'desc'
     });
     setPage(1);
   };
 
-  const hasActiveFilters = filters.search || filters.category || filters.minPrice || filters.maxPrice;
+  const hasActiveFilters = filters.search || filters.category || filters.minPrice || filters.maxPrice || filters.condition || filters.brand;
   const totalPages = Math.ceil(total / 12);
 
-  // Filter and sort products client-side for demo
+  // Enhanced filtering with smart category matching
   const filteredProducts = products.filter(product => {
+    // Search filter - matches title, description, brand, and tags
     const matchesSearch = !filters.search || 
       product.title.toLowerCase().includes(filters.search.toLowerCase()) ||
-      product.description.toLowerCase().includes(filters.search.toLowerCase());
+      product.description.toLowerCase().includes(filters.search.toLowerCase()) ||
+      (product.brand && product.brand.toLowerCase().includes(filters.search.toLowerCase())) ||
+      (product.tags && product.tags.toLowerCase().includes(filters.search.toLowerCase()));
     
+    // Smart category filter - matches by category ID or name
     const matchesCategory = !filters.category || 
-      product.description.toLowerCase().includes(filters.category.toLowerCase());
+      product.categoryId?.toString() === filters.category ||
+      (product.category && product.category.name.toLowerCase().includes(filters.category.toLowerCase())) ||
+      (categories.find(cat => cat.id.toString() === filters.category) && 
+       product.category && product.category.name === categories.find(cat => cat.id.toString() === filters.category)?.name);
     
+    // Price filters
     const matchesMinPrice = !filters.minPrice || product.price >= parseFloat(filters.minPrice);
     const matchesMaxPrice = !filters.maxPrice || product.price <= parseFloat(filters.maxPrice);
     
-    return matchesSearch && matchesCategory && matchesMinPrice && matchesMaxPrice;
+    // Condition filter
+    const matchesCondition = !filters.condition || 
+      (product.condition && product.condition.toLowerCase() === filters.condition.toLowerCase());
+    
+    // Brand filter
+    const matchesBrand = !filters.brand || 
+      (product.brand && product.brand.toLowerCase().includes(filters.brand.toLowerCase()));
+    
+    return matchesSearch && matchesCategory && matchesMinPrice && matchesMaxPrice && matchesCondition && matchesBrand;
   }).sort((a, b) => {
     const { sortBy, sortOrder } = filters;
     if (sortBy === 'price') {
@@ -95,6 +138,10 @@ function ProductsContent() {
       return sortOrder === 'asc' 
         ? a.title.localeCompare(b.title) 
         : b.title.localeCompare(a.title);
+    } else if (sortBy === 'stock') {
+      return sortOrder === 'asc' 
+        ? (a.stock || 0) - (b.stock || 0)
+        : (b.stock || 0) - (a.stock || 0);
     } else {
       // Default to createdAt
       return sortOrder === 'asc' 
@@ -102,6 +149,9 @@ function ProductsContent() {
         : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     }
   });
+
+  // Get unique brands from products for brand filter
+  const availableBrands = [...new Set(products.filter(p => p.brand).map(p => p.brand))].sort();
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -123,7 +173,7 @@ function ProductsContent() {
               </div>
               <div className="flex items-center gap-2 text-gray-600">
                 <TrendingUp className="w-4 h-4 text-green-500" />
-                <span>{total}+ Items</span>
+                <span>{filteredProducts.length} Items</span>
               </div>
             </div>
           </div>
@@ -138,7 +188,7 @@ function ProductsContent() {
               <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
                 type="text"
-                placeholder="Search products..."
+                placeholder="Search products, brands, or categories..."
                 value={filters.search}
                 onChange={(e) => handleFilterChange('search', e.target.value)}
                 className="w-full pl-12 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:border-primary-300 focus:ring-4 focus:ring-primary-100 transition-all duration-200"
@@ -190,7 +240,7 @@ function ProductsContent() {
           {/* Expanded Filters */}
           {showFilters && (
             <div className="mt-6 pt-6 border-t border-gray-200 animate-slide-up">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 
                 {/* Category Filter */}
                 <div>
@@ -201,11 +251,39 @@ function ProductsContent() {
                     className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:bg-white focus:border-primary-300 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
                   >
                     <option value="">All Categories</option>
-                    <option value="Electronics">Electronics</option>
-                    <option value="Clothing">Clothing</option>
-                    <option value="Home & Garden">Home & Garden</option>
-                    <option value="Sports & Outdoors">Sports & Outdoors</option>
-                    <option value="Books & Media">Books & Media</option>
+                    {categories.map(cat => (
+                      <option key={cat.id} value={cat.id}>{cat.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Condition Filter */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Condition</label>
+                  <select
+                    value={filters.condition}
+                    onChange={(e) => handleFilterChange('condition', e.target.value)}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:bg-white focus:border-primary-300 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
+                  >
+                    <option value="">All Conditions</option>
+                    <option value="NEW">New</option>
+                    <option value="GOOD">Good</option>
+                    <option value="USED">Used</option>
+                  </select>
+                </div>
+                
+                {/* Brand Filter */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Brand</label>
+                  <select
+                    value={filters.brand}
+                    onChange={(e) => handleFilterChange('brand', e.target.value)}
+                    className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:bg-white focus:border-primary-300 focus:ring-2 focus:ring-primary-100 transition-all duration-200"
+                  >
+                    <option value="">All Brands</option>
+                    {availableBrands.map(brand => (
+                      <option key={brand} value={brand}>{brand}</option>
+                    ))}
                   </select>
                 </div>
                 
@@ -247,23 +325,73 @@ function ProductsContent() {
                     <option value="price_desc">Price: High to Low</option>
                     <option value="title_asc">Name: A to Z</option>
                     <option value="title_desc">Name: Z to A</option>
+                    <option value="stock_desc">Stock: High to Low</option>
+                    <option value="stock_asc">Stock: Low to High</option>
                   </select>
                 </div>
-                
-                {/* Clear Filters */}
-                <div className="flex items-end">
-                  <button
-                    onClick={clearFilters}
-                    className="w-full bg-gray-100 text-gray-700 py-2 px-4 rounded-lg hover:bg-gray-200 transition-colors duration-200 flex items-center justify-center gap-2"
-                  >
-                    <X className="w-4 h-4" />
-                    Clear All
-                  </button>
-                </div>
+              </div>
+
+              {/* Clear Filters */}
+              <div className="mt-4 flex justify-center">
+                <button
+                  onClick={clearFilters}
+                  className="bg-gray-100 text-gray-700 py-2 px-6 rounded-lg hover:bg-gray-200 transition-colors duration-200 flex items-center gap-2"
+                >
+                  <X className="w-4 h-4" />
+                  Clear All Filters
+                </button>
               </div>
             </div>
           )}
         </div>
+
+        {/* Active Filters Display */}
+        {hasActiveFilters && (
+          <div className="mb-6">
+            <div className="flex flex-wrap gap-2">
+              {filters.search && (
+                <span className="inline-flex items-center px-3 py-1 bg-blue-100 text-blue-800 text-sm font-medium rounded-full">
+                  Search: "{filters.search}"
+                  <button onClick={() => handleFilterChange('search', '')} className="ml-2 hover:text-blue-600">
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+              {filters.category && (
+                <span className="inline-flex items-center px-3 py-1 bg-green-100 text-green-800 text-sm font-medium rounded-full">
+                  Category: {categories.find(c => c.id.toString() === filters.category)?.name || filters.category}
+                  <button onClick={() => handleFilterChange('category', '')} className="ml-2 hover:text-green-600">
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+              {filters.condition && (
+                <span className="inline-flex items-center px-3 py-1 bg-purple-100 text-purple-800 text-sm font-medium rounded-full">
+                  Condition: {filters.condition}
+                  <button onClick={() => handleFilterChange('condition', '')} className="ml-2 hover:text-purple-600">
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+              {filters.brand && (
+                <span className="inline-flex items-center px-3 py-1 bg-orange-100 text-orange-800 text-sm font-medium rounded-full">
+                  Brand: {filters.brand}
+                  <button onClick={() => handleFilterChange('brand', '')} className="ml-2 hover:text-orange-600">
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+              {(filters.minPrice || filters.maxPrice) && (
+                <span className="inline-flex items-center px-3 py-1 bg-yellow-100 text-yellow-800 text-sm font-medium rounded-full">
+                  Price: {filters.minPrice && `$${filters.minPrice}`}{filters.minPrice && filters.maxPrice && ' - '}{filters.maxPrice && `$${filters.maxPrice}`}
+                  <button onClick={() => { handleFilterChange('minPrice', ''); handleFilterChange('maxPrice', ''); }} className="ml-2 hover:text-yellow-600">
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Results Summary */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
@@ -272,12 +400,19 @@ function ProductsContent() {
             {hasActiveFilters && (
               <span className="ml-2 inline-flex items-center px-2 py-1 bg-primary-100 text-primary-700 text-xs font-medium rounded-full">
                 Filtered
-                <button onClick={clearFilters} className="ml-1 hover:text-primary-900">
-                  <X className="w-3 h-3" />
-                </button>
               </span>
             )}
           </p>
+          
+          {/* Quick Actions */}
+          <div className="flex items-center gap-2">
+            {availableBrands.length > 0 && (
+              <div className="flex items-center gap-1 text-sm text-gray-500">
+                <Filter className="w-4 h-4" />
+                <span>{availableBrands.length} brands available</span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Products Grid/List */}
@@ -312,7 +447,7 @@ function ProductsContent() {
                 onClick={clearFilters}
                 className="btn-primary"
               >
-                Clear Filters
+                Clear All Filters
               </button>
             </div>
           </div>

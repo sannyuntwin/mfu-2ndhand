@@ -7,12 +7,14 @@ import { useAuth } from '../../../context/auth.context';
 interface SellerOrder {
   id: number;
   buyerId: number;
-  status: 'PENDING' | 'CONFIRMED' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  status: 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
   paymentStatus: 'PENDING' | 'PAID' | 'FAILED';
   stripePaymentIntentId?: string;
-  total: number;
+  totalAmount: number;
   createdAt: string;
   updatedAt: string;
+  shippingAddress?: string;
+  deliveryInstructions?: string;
   buyer: {
     id: number;
     name: string;
@@ -25,7 +27,7 @@ interface SellerOrder {
     product: {
       id: number;
       title: string;
-      images: { url: string }[];
+      imageUrl: string;
     };
   }>;
 }
@@ -35,7 +37,12 @@ export default function SellerOrdersPage() {
   const [orders, setOrders] = useState<SellerOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState<'ALL' | 'PENDING' | 'PROCESSING' | 'SHIPPED' | 'DELIVERED'>('ALL');
+  const [filter, setFilter] = useState<'ALL' | 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'>('ALL');
+  const [selectedOrder, setSelectedOrder] = useState<SellerOrder | null>(null);
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectNotes, setRejectNotes] = useState('');
+  const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
     if (user && (user.role === 'SELLER' || user.role === 'ADMIN')) {
@@ -45,12 +52,8 @@ export default function SellerOrdersPage() {
 
   const loadOrders = async () => {
     try {
-      const params = new URLSearchParams();
-      if (filter !== 'ALL') {
-        params.append('status', filter);
-      }
-
-      const response = await fetch(`http://localhost:5000/seller/orders?${params}`, {
+      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+      const response = await fetch(`${API_BASE_URL}/seller/orders`, {
         headers: {
           'Authorization': `Bearer ${localStorage.getItem('token')}`
         }
@@ -70,10 +73,33 @@ export default function SellerOrdersPage() {
     }
   };
 
+  const loadOrderDetails = async (orderId: number) => {
+    try {
+      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+      const response = await fetch(`${API_BASE_URL}/seller/orders/${orderId}`, {
+        headers: {
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        }
+      });
+
+      if (response.ok) {
+        const orderDetails = await response.json();
+        setSelectedOrder(orderDetails);
+      } else {
+        alert('Failed to load order details');
+      }
+    } catch (error) {
+      console.error('Error loading order details:', error);
+      alert('Failed to load order details');
+    }
+  };
+
   const updateOrderStatus = async (orderId: number, newStatus: string) => {
     try {
-      const response = await fetch(`http://localhost:5000/seller/orders/${orderId}/status`, {
-        method: 'PATCH',
+      setActionLoading(true);
+      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+      const response = await fetch(`${API_BASE_URL}/seller/orders/${orderId}/status`, {
+        method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('token')}`
@@ -87,12 +113,61 @@ export default function SellerOrdersPage() {
             order.id === orderId ? { ...order, status: newStatus as any } : order
           )
         );
+        if (selectedOrder && selectedOrder.id === orderId) {
+          setSelectedOrder(prev => prev ? { ...prev, status: newStatus as any } : null);
+        }
       } else {
         alert('Failed to update order status');
       }
     } catch (error) {
       console.error('Error updating order status:', error);
       alert('Failed to update order status');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const rejectOrder = async (orderId: number) => {
+    if (!rejectReason.trim()) {
+      alert('Please provide a reason for rejection');
+      return;
+    }
+
+    try {
+      setActionLoading(true);
+      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+      const response = await fetch(`${API_BASE_URL}/seller/orders/${orderId}/reject`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify({
+          reason: rejectReason,
+          notes: rejectNotes
+        })
+      });
+
+      if (response.ok) {
+        setOrders(prev =>
+          prev.map(order =>
+            order.id === orderId ? { ...order, status: 'CANCELLED' as any } : order
+          )
+        );
+        if (selectedOrder && selectedOrder.id === orderId) {
+          setSelectedOrder(prev => prev ? { ...prev, status: 'CANCELLED' as any } : null);
+        }
+        setShowRejectModal(false);
+        setRejectReason('');
+        setRejectNotes('');
+      } else {
+        alert('Failed to reject order');
+      }
+    } catch (error) {
+      console.error('Error rejecting order:', error);
+      alert('Failed to reject order');
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -144,7 +219,6 @@ export default function SellerOrdersPage() {
     switch (status) {
       case 'PENDING': return 'bg-yellow-100 text-yellow-800';
       case 'CONFIRMED': return 'bg-blue-100 text-blue-800';
-      case 'PROCESSING': return 'bg-purple-100 text-purple-800';
       case 'SHIPPED': return 'bg-orange-100 text-orange-800';
       case 'DELIVERED': return 'bg-green-100 text-green-800';
       case 'CANCELLED': return 'bg-red-100 text-red-800';
@@ -166,7 +240,7 @@ export default function SellerOrdersPage() {
 
       {/* Filter Buttons */}
       <div className="mb-6 flex flex-wrap gap-2">
-        {['ALL', 'PENDING', 'PROCESSING', 'SHIPPED', 'DELIVERED'].map((status) => (
+        {['ALL', 'PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((status) => (
           <button
             key={status}
             onClick={() => setFilter(status as any)}
@@ -212,7 +286,7 @@ export default function SellerOrdersPage() {
                 </div>
                 <div className="text-right">
                   <div className="text-2xl font-bold text-gray-900 mb-2">
-                    ฿{order.total.toFixed(2)}
+                    ฿{order.totalAmount.toFixed(2)}
                   </div>
                   <span className={`inline-block px-3 py-1 text-sm font-medium rounded-full ${getStatusColor(order.status)}`}>
                     {order.status}
@@ -225,7 +299,7 @@ export default function SellerOrdersPage() {
                 {order.items.map((item) => (
                   <div key={item.id} className="flex items-center space-x-4 p-3 bg-gray-50 rounded">
                     <img
-                      src={item.product.images?.[0]?.url || "https://via.placeholder.com/60x60?text=No+Image"}
+                      src={item.product.imageUrl || "https://via.placeholder.com/60x60?text=No+Image"}
                       alt={item.product.title}
                       className="w-12 h-12 object-cover rounded"
                     />
@@ -245,29 +319,42 @@ export default function SellerOrdersPage() {
                 ))}
               </div>
 
-              {/* Status Update Actions */}
-              {order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && (
-                <div className="flex justify-end space-x-2">
+              {/* Action Buttons */}
+              <div className="flex justify-between items-center">
+                <button
+                  onClick={() => loadOrderDetails(order.id)}
+                  className="text-blue-600 hover:text-blue-800 font-medium"
+                >
+                  View Details
+                </button>
+                
+                <div className="flex space-x-2">
                   {order.status === 'PENDING' && (
-                    <button
-                      onClick={() => updateOrderStatus(order.id, 'CONFIRMED')}
-                      className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
-                    >
-                      Confirm Order
-                    </button>
+                    <>
+                      <button
+                        onClick={() => {
+                          setSelectedOrder(order);
+                          setShowRejectModal(true);
+                        }}
+                        className="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700"
+                        disabled={actionLoading}
+                      >
+                        Reject Order
+                      </button>
+                      <button
+                        onClick={() => updateOrderStatus(order.id, 'CONFIRMED')}
+                        className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
+                        disabled={actionLoading}
+                      >
+                        Confirm Order
+                      </button>
+                    </>
                   )}
                   {order.status === 'CONFIRMED' && (
                     <button
-                      onClick={() => updateOrderStatus(order.id, 'PROCESSING')}
-                      className="bg-purple-600 text-white px-4 py-2 rounded hover:bg-purple-700"
-                    >
-                      Start Processing
-                    </button>
-                  )}
-                  {order.status === 'PROCESSING' && (
-                    <button
                       onClick={() => updateOrderStatus(order.id, 'SHIPPED')}
                       className="bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700"
+                      disabled={actionLoading}
                     >
                       Mark as Shipped
                     </button>
@@ -276,14 +363,159 @@ export default function SellerOrdersPage() {
                     <button
                       onClick={() => updateOrderStatus(order.id, 'DELIVERED')}
                       className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700"
+                      disabled={actionLoading}
                     >
                       Mark as Delivered
                     </button>
                   )}
                 </div>
-              )}
+              </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Order Details Modal */}
+      {selectedOrder && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-4xl max-h-[90vh] overflow-y-auto w-full mx-4">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold text-gray-900">
+                Order #{selectedOrder.id} Details
+              </h2>
+              <button
+                onClick={() => setSelectedOrder(null)}
+                className="text-gray-500 hover:text-gray-700"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Order Information */}
+              <div>
+                <h3 className="text-lg font-semibold mb-3">Order Information</h3>
+                <div className="space-y-2">
+                  <p><strong>Status:</strong> <span className={`px-2 py-1 rounded text-sm ${getStatusColor(selectedOrder.status)}`}>{selectedOrder.status}</span></p>
+                  <p><strong>Payment Status:</strong> {selectedOrder.paymentStatus}</p>
+                  <p><strong>Total Amount:</strong> ฿{selectedOrder.totalAmount.toFixed(2)}</p>
+                  <p><strong>Created:</strong> {new Date(selectedOrder.createdAt).toLocaleString()}</p>
+                  {selectedOrder.shippingAddress && (
+                    <p><strong>Shipping Address:</strong> {selectedOrder.shippingAddress}</p>
+                  )}
+                  {selectedOrder.deliveryInstructions && (
+                    <p><strong>Delivery Instructions:</strong> {selectedOrder.deliveryInstructions}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Buyer Information */}
+              <div>
+                <h3 className="text-lg font-semibold mb-3">Buyer Information</h3>
+                <div className="space-y-2">
+                  <p><strong>Name:</strong> {selectedOrder.buyer.name}</p>
+                  <p><strong>Email:</strong> {selectedOrder.buyer.email}</p>
+                  <p><strong>Buyer ID:</strong> {selectedOrder.buyerId}</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Order Items */}
+            <div className="mt-6">
+              <h3 className="text-lg font-semibold mb-3">Order Items</h3>
+              <div className="space-y-3">
+                {selectedOrder.items.map((item) => (
+                  <div key={item.id} className="flex items-center space-x-4 p-4 border rounded">
+                    <img
+                      src={item.product.imageUrl || "https://via.placeholder.com/60x60?text=No+Image"}
+                      alt={item.product.title}
+                      className="w-16 h-16 object-cover rounded"
+                    />
+                    <div className="flex-1">
+                      <h4 className="font-medium text-gray-900">{item.product.title}</h4>
+                      <p className="text-sm text-gray-600">Quantity: {item.quantity}</p>
+                      <p className="text-sm text-gray-600">Price: ฿{item.price.toFixed(2)} each</p>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-semibold">
+                        ฿{(item.price * item.quantity).toFixed(2)}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reject Order Modal */}
+      {showRejectModal && selectedOrder && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-md w-full mx-4">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-xl font-bold text-gray-900">
+                Reject Order #{selectedOrder.id}
+              </h2>
+              <button
+                onClick={() => setShowRejectModal(false)}
+                className="text-gray-500 hover:text-gray-700"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Reason for Rejection *
+                </label>
+                <select
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                  required
+                >
+                  <option value="">Select a reason</option>
+                  <option value="Item no longer available">Item no longer available</option>
+                  <option value="Out of stock">Out of stock</option>
+                  <option value="Shipping issue">Shipping issue</option>
+                  <option value="Price discrepancy">Price discrepancy</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Additional Notes (Optional)
+                </label>
+                <textarea
+                  value={rejectNotes}
+                  onChange={(e) => setRejectNotes(e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                  rows={3}
+                  placeholder="Provide any additional context..."
+                />
+              </div>
+
+              <div className="flex space-x-3 pt-4">
+                <button
+                  onClick={() => setShowRejectModal(false)}
+                  className="flex-1 bg-gray-300 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-400"
+                  disabled={actionLoading}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => rejectOrder(selectedOrder.id)}
+                  className="flex-1 bg-red-600 text-white px-4 py-2 rounded-lg hover:bg-red-700"
+                  disabled={actionLoading || !rejectReason.trim()}
+                >
+                  {actionLoading ? 'Rejecting...' : 'Reject Order'}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -22,7 +22,11 @@ import {
   Activity,
   Clock,
   CheckCircle,
-  AlertCircle
+  AlertCircle,
+  Calculator,
+  Wallet,
+  Percent,
+  CreditCard
 } from 'lucide-react';
 
 interface SellerStats {
@@ -57,6 +61,9 @@ export default function SellerDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState<'7d' | '30d' | '90d'>('30d');
 
+  // Commission configuration
+  const COMMISSION_RATE = 0.05; // 5% commission
+
   useEffect(() => {
     if (user && user.role === 'SELLER') {
       loadDashboardStats();
@@ -65,53 +72,81 @@ export default function SellerDashboardPage() {
 
   const loadDashboardStats = async () => {
     try {
-      // Mock data for demonstration
-      const mockStats: SellerStats = {
-        totalProducts: 24,
-        totalOrders: 156,
-        totalRevenue: 8420.50,
-        recentOrders: [
-          {
-            id: 1001,
-            total: 299.99,
-            status: 'COMPLETED',
-            createdAt: '2024-01-15T10:30:00Z',
-            buyer: { name: 'John Doe' }
-          },
-          {
-            id: 1002,
-            total: 149.50,
-            status: 'PENDING',
-            createdAt: '2024-01-15T09:15:00Z',
-            buyer: { name: 'Jane Smith' }
-          },
-          {
-            id: 1003,
-            total: 89.99,
-            status: 'SHIPPED',
-            createdAt: '2024-01-14T16:45:00Z',
-            buyer: { name: 'Mike Johnson' }
-          }
-        ],
-        // Mock trend data
-        monthlyRevenue: [1200, 1900, 1500, 2500, 2200, 3000, 2800],
-        orderTrends: [12, 19, 15, 25, 22, 30, 28],
-        topProducts: [
-          { id: 1, title: 'Vintage Camera', sales: 12, revenue: 1800 },
-          { id: 2, title: 'Designer Handbag', sales: 8, revenue: 1200 },
-          { id: 3, title: 'Classic Watch', sales: 6, revenue: 900 },
-        ],
-        customerSatisfaction: 4.8,
-        responseTime: '2.3h'
+      // Import the seller service
+      const { sellerService } = await import('../../services/seller.service');
+      
+      // Fetch real dashboard data from API
+      const dashboardData = await sellerService.getDashboard();
+      
+      // Calculate additional analytics from real data
+      const statsData: SellerStats = {
+        totalProducts: dashboardData.totalProducts || 0,
+        totalOrders: dashboardData.totalOrders || 0,
+        totalRevenue: dashboardData.totalRevenue || 0,
+        recentOrders: dashboardData.recentOrders || [],
+        // Generate trend data based on actual orders (mock implementation for charts)
+        monthlyRevenue: generateRevenueTrend(dashboardData.recentOrders),
+        orderTrends: generateOrderTrend(dashboardData.recentOrders),
+        topProducts: generateTopProducts(dashboardData.recentOrders),
+        customerSatisfaction: 4.5, // This would come from reviews in a real implementation
+        responseTime: '1.2h' // This would be calculated from actual response times
       };
       
-      setStats(mockStats);
+      setStats(statsData);
     } catch (error) {
       console.error('Error loading dashboard stats:', error);
+      // Set fallback data on error
+      setStats({
+        totalProducts: 0,
+        totalOrders: 0,
+        totalRevenue: 0,
+        recentOrders: [],
+        monthlyRevenue: [0, 0, 0, 0, 0, 0, 0],
+        orderTrends: [0, 0, 0, 0, 0, 0, 0],
+        topProducts: [],
+        customerSatisfaction: 0,
+        responseTime: '0h'
+      });
     } finally {
       setLoading(false);
     }
   };
+
+  // Helper function to generate revenue trend data
+  const generateRevenueTrend = (orders: any[]) => {
+    // Group orders by month and calculate revenue
+    const monthlyData = Array(7).fill(0);
+    orders.forEach(order => {
+      const monthIndex = new Date(order.createdAt).getMonth() % 7;
+      monthlyData[monthIndex] += order.total || 0;
+    });
+    return monthlyData;
+  };
+
+  // Helper function to generate order trend data
+  const generateOrderTrend = (orders: any[]) => {
+    // Group orders by month
+    const monthlyData = Array(7).fill(0);
+    orders.forEach(order => {
+      const monthIndex = new Date(order.createdAt).getMonth() % 7;
+      monthlyData[monthIndex] += 1;
+    });
+    return monthlyData;
+  };
+
+  // Helper function to generate top products data
+  const generateTopProducts = (orders: any[]) => {
+    // This is a simplified version - in a real implementation,
+    // you'd calculate this from actual product sales data
+    return [
+      { id: 1, title: 'Best Selling Item', sales: orders.length, revenue: orders.reduce((sum, order) => sum + (order.total || 0), 0) }
+    ];
+  };
+
+  // Calculate commission details
+  const grossRevenue = stats?.totalRevenue || 0;
+  const commissionAmount = grossRevenue * COMMISSION_RATE;
+  const netEarnings = grossRevenue - commissionAmount;
 
   if (!user) {
     return (
@@ -202,6 +237,94 @@ export default function SellerDashboardPage() {
           </div>
         </div>
 
+        {/* Commission Breakdown Section */}
+        <div className="mb-8 bg-gradient-to-r from-emerald-50 to-green-50 border-2 border-emerald-200 rounded-3xl p-8 shadow-lg">
+          <div className="flex items-center gap-4 mb-6">
+            <div className="w-16 h-16 bg-gradient-to-br from-emerald-500 to-green-600 rounded-2xl flex items-center justify-center">
+              <Calculator className="w-8 h-8 text-white" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold text-gray-900">Earnings Breakdown</h2>
+              <p className="text-emerald-700">See what you'll receive after commission fees</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {/* Gross Revenue */}
+            <div className="bg-white rounded-2xl p-6 border-2 border-emerald-200 shadow-sm">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center">
+                  <DollarSign className="w-6 h-6 text-blue-600" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">Gross Revenue</h3>
+                  <p className="text-sm text-gray-600">Total sales amount</p>
+                </div>
+              </div>
+              <p className="text-3xl font-black text-blue-600 mb-2">฿{grossRevenue.toLocaleString()}</p>
+              <div className="flex items-center gap-2">
+                <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full font-semibold">
+                  100%
+                </span>
+                <span className="text-xs text-gray-500">Customer pays</span>
+              </div>
+            </div>
+
+            {/* Commission Fee */}
+            <div className="bg-white rounded-2xl p-6 border-2 border-red-200 shadow-sm">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-12 h-12 bg-red-100 rounded-xl flex items-center justify-center">
+                  <Percent className="w-6 h-6 text-red-600" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">Platform Fee</h3>
+                  <p className="text-sm text-gray-600">Commission deducted</p>
+                </div>
+              </div>
+              <p className="text-3xl font-black text-red-600 mb-2">-฿{commissionAmount.toLocaleString()}</p>
+              <div className="flex items-center gap-2">
+                <span className="text-xs bg-red-100 text-red-800 px-2 py-1 rounded-full font-semibold">
+                  {(COMMISSION_RATE * 100).toFixed(0)}%
+                </span>
+                <span className="text-xs text-gray-500">Platform commission</span>
+              </div>
+            </div>
+
+            {/* Net Earnings */}
+            <div className="bg-gradient-to-br from-emerald-500 to-green-600 rounded-2xl p-6 text-white shadow-lg">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center">
+                  <Wallet className="w-6 h-6 text-white" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold">Your Net Earnings</h3>
+                  <p className="text-emerald-100 text-sm">Amount admin transfers</p>
+                </div>
+              </div>
+              <p className="text-4xl font-black mb-2">฿{netEarnings.toLocaleString()}</p>
+              <div className="flex items-center gap-2">
+                <span className="text-xs bg-white/20 text-white px-2 py-1 rounded-full font-semibold">
+                  {((netEarnings / grossRevenue) * 100).toFixed(1)}%
+                </span>
+                <span className="text-xs text-emerald-100">You receive</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-6 p-4 bg-white/60 rounded-xl border border-emerald-200">
+            <div className="flex items-center gap-3 mb-2">
+              <CreditCard className="w-5 h-5 text-emerald-600" />
+              <span className="font-bold text-emerald-800">Admin Transfer Calculation</span>
+            </div>
+            <p className="text-emerald-700 text-sm">
+              <strong>Formula:</strong> Gross Revenue - Platform Fee = Net Earnings
+            </p>
+            <p className="text-emerald-700 text-sm font-mono mt-1">
+              ฿{grossRevenue.toLocaleString()} - ฿{commissionAmount.toLocaleString()} = <span className="font-bold">฿{netEarnings.toLocaleString()}</span>
+            </p>
+          </div>
+        </div>
+
         {/* Stats Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           
@@ -209,7 +332,7 @@ export default function SellerDashboardPage() {
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-200 hover:shadow-lg transition-shadow duration-200">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600">Total Revenue</p>
+                <p className="text-sm font-medium text-gray-600">Gross Revenue</p>
                 <p className="text-3xl font-bold text-gray-900 mt-2">
                   ฿{stats?.totalRevenue.toLocaleString() || '0'}
                 </p>

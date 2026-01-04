@@ -10,6 +10,7 @@ export interface CartItem {
     imageUrl?: string;
     stock: number;
     isActive: boolean;
+    sellerId: number;
   };
 }
 

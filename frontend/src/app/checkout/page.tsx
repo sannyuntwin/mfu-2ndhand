@@ -37,7 +37,7 @@ function CheckoutContent() {
         // Cart-based checkout - create order from cart
         const order = await buyerService.createOrderFromCart({
           cartId: cart.id,
-          shippingAddress: data.shippingAddress,
+          shippingData: { shippingAddress: data.shippingAddress },
         });
         router.push(`/orders/${order.id}/payment`);
       } else if (singleProduct) {

@@ -8,8 +8,8 @@ export const sellerService = {
   // Products
   uploadImage: (file: File) => {
     const formData = new FormData();
-    formData.append('file', file);
-    return api.postForm("/uploads/image", formData);
+    formData.append('image', file); // Backend expects 'image' field name
+    return api.postForm("/upload/single-image", formData);
   },
   createProduct: (data: any) => api.post("/seller/products", data),
   getMyProducts: () => api.get("/seller/products"),
